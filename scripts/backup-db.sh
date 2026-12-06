@@ -8,7 +8,9 @@ BACKUP_DIR="${PROJECT_DIR}/backups"
 TIMESTAMP="$(date +'%Y%m%d_%H%M%S')"
 
 if [[ -f "${PROJECT_DIR}/.env" ]]; then
-    export $(grep -E '^(MARIADB_DATABASE|MARIADB_ROOT_PASSWORD)=' "${PROJECT_DIR}/.env" | xargs)
+    while IFS='=' read -r key value; do
+        export "${key}=${value}"
+    done < <(grep -E '^(MARIADB_DATABASE|MARIADB_ROOT_PASSWORD)=' "${PROJECT_DIR}/.env")
 else
     echo "ERROR: .env file not found in ${PROJECT_DIR}" >&2
     exit 1
