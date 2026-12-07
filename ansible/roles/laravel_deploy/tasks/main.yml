@@ -19,11 +19,11 @@
   ansible.builtin.command:
     cmd: docker compose up -d
     chdir: "{{ project_root }}"
-  register: compose_up
+  register: laravel_deploy_compose_up
   changed_when: >
-    'Started' in compose_up.stdout or 'Started' in compose_up.stderr or
-    'Created' in compose_up.stdout or 'Created' in compose_up.stderr or
-    'Recreated' in compose_up.stdout or 'Recreated' in compose_up.stderr
+    'Started' in laravel_deploy_compose_up.stdout or 'Started' in laravel_deploy_compose_up.stderr or
+    'Created' in laravel_deploy_compose_up.stdout or 'Created' in laravel_deploy_compose_up.stderr or
+    'Recreated' in laravel_deploy_compose_up.stdout or 'Recreated' in laravel_deploy_compose_up.stderr
 
 - name: 4. Verify deployment health (Run Healthcheck)
   ansible.builtin.command:
