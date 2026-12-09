@@ -2,3 +2,6 @@ ignored:
   # Pinning Debian apt package versions causes frequent build failures
   # when upstream security patches rotate old versions out of apt repos.
   - DL3008
+  # Applying OS security patches via apt-get upgrade resolves fixed HIGH/CRITICAL
+  # CVEs in the upstream base image between official PHP image rebuilds.
+  - DL3005

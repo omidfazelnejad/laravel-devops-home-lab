@@ -1,7 +1,7 @@
 FROM php:8.2-fpm-bookworm
 
 # نصب پیش‌نیازهای سیستمی و کتابخانه‌های کامپایل
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && apt-get install -y --no-install-recommends \
     unzip \
     libzip-dev \
     libpng-dev \
