@@ -156,10 +156,7 @@ check_compose_service "mysql"
 MYSQL_RUNNING=$?
 
 check_compose_service "php"
-PHP_RUNNING=$?
-
 check_compose_service "nginx"
-NGINX_RUNNING=$?
 
 # --------------------------------------------------
 # 5 & 6. MariaDB container health, SQL responsiveness & capacity
@@ -179,6 +176,7 @@ if (( MYSQL_RUNNING == 0 )); then
     fi
 
     # 6a. Verify App-User SQL query execution (non-interactive, stdin closed)
+    # shellcheck disable=SC2016
     if APP_DB_CHECK="$(timeout --foreground -k 2s 5s docker exec "$MYSQL_CONTAINER_ID" sh -c \
         'mariadb -h 127.0.0.1 -u "$MARIADB_USER" -p"$MARIADB_PASSWORD" "$MARIADB_DATABASE" --connect-timeout=2 -N -s -e "SELECT 1;"' </dev/null 2>&1)"; then
         check_pass "MariaDB application user SQL query ('SELECT 1') succeeded"
@@ -187,6 +185,7 @@ if (( MYSQL_RUNNING == 0 )); then
     fi
 
     # 6b. Verify Connection Pool Capacity (max_connections & active threads)
+    # shellcheck disable=SC2016
     if DB_CONN_STATS="$(timeout --foreground -k 2s 5s docker exec "$MYSQL_CONTAINER_ID" sh -c \
         'mariadb -h 127.0.0.1 -u root -p"$MARIADB_ROOT_PASSWORD" --connect-timeout=2 -N -s -e "SELECT @@GLOBAL.max_connections, VARIABLE_VALUE FROM information_schema.GLOBAL_STATUS WHERE VARIABLE_NAME=\"Threads_connected\";"' </dev/null 2>&1)"; then
         MAX_CONN="$(echo "$DB_CONN_STATS" | awk '{print $1}')"

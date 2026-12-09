@@ -4,7 +4,9 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 if [[ -f "${PROJECT_DIR}/.env" ]]; then
-    export $(grep -E '^(MARIADB_DATABASE|MARIADB_ROOT_PASSWORD)=' "${PROJECT_DIR}/.env" | xargs)
+    while IFS='=' read -r key value; do
+        export "${key}=${value}"
+    done < <(grep -E '^(MARIADB_DATABASE|MARIADB_ROOT_PASSWORD)=' "${PROJECT_DIR}/.env")
 else
     echo "ERROR: .env file not found" >&2
     exit 1

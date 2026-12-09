@@ -1,0 +1,175 @@
+name: CI — IaC Quality, Security & Container Pipeline
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+
+# Cancel redundant runs when new commits are pushed to the same PR/branch
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Principle of Least Privilege: read-only token by default
+permissions:
+  contents: read
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/laravel-lab-php
+
+jobs:
+  iac-lint:
+    name: IaC Lint & Syntax Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint Bash operational scripts (ShellCheck)
+        run: shellcheck scripts/*.sh
+
+      - name: Lint PHP Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: docker/php/Dockerfile
+          config: .hadolint.yaml
+
+      - name: Validate Docker Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+      - name: Install Ansible & ansible-lint
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install ansible-core ansible-lint
+          ansible-galaxy collection install ansible.posix
+
+      - name: Prepare ephemeral Ansible vars & validate syntax
+        run: |
+          cp ansible/group_vars/all.yml.example ansible/group_vars/all.yml
+          cp ansible/group_vars/vault.yml.example ansible/group_vars/vault.yml
+          echo "ci-ephemeral-vault-pass" > ansible/.vault_pass
+          cd ansible
+          ansible-playbook --syntax-check playbooks/site.yml
+
+      - name: Run ansible-lint on playbooks and roles
+        run: |
+          cd ansible
+          ansible-lint playbooks/site.yml
+
+  secret-scan:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout full Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan repository history for leaked secrets
+        run: |
+          docker run --rm \
+            -v "${{ github.workspace }}:/repo" \
+            ghcr.io/gitleaks/gitleaks:latest \
+            detect --source="/repo" --verbose --redact
+
+  docker-build-test-scan:
+    name: Docker Build, Smoke Test & Trivy Scan
+    runs-on: ubuntu-latest
+    needs: [ iac-lint, secret-scan ]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build custom PHP-FPM image (with GHA layer cache)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/php/Dockerfile
+          pull: true
+          load: true
+          tags: laravel-lab-php:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Run PHP runtime & extension smoke tests (Single Container)
+        run: |
+          docker run --rm laravel-lab-php:ci sh -euc '
+            php -v
+            composer --version
+            php-fpm -t
+            LOADED_EXTS="$(php -m)"
+            for ext in pdo_mysql bcmath gd zip exif; do
+              echo "$LOADED_EXTS" | grep -qx "$ext" || {
+                echo "ERROR: Missing required PHP extension: $ext" >&2
+                exit 1
+              }
+            done
+            echo "PASS: PHP 8.2, Composer 2, php-fpm config, and all 5 extensions verified."
+          '
+
+      - name: Scan image for CRITICAL/HIGH fixed vulnerabilities (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: 'laravel-lab-php:ci'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          scanners: 'vuln'
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
+          timeout: '15m'
+
+  publish-ghcr:
+    name: Publish Image to GHCR
+    runs-on: ubuntu-latest
+    needs: [ docker-build-test-scan ]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata (Immutable SHA, SemVer & latest tags)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=sha-
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push image to GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/php/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

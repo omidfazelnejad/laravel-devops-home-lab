@@ -8,20 +8,20 @@
       - cron
       - logrotate
     state: present
-    update_cache: yes
+    update_cache: true
     cache_valid_time: 3600
 
 - name: 2. Ensure cron service is running and enabled
   ansible.builtin.service:
     name: cron
     state: started
-    enabled: yes
+    enabled: true
 
-- name: 3. Add host user ({{ host_user }}) to web group ({{ web_group }})
+- name: 3. Add host user to web group
   ansible.builtin.user:
     name: "{{ host_user }}"
     groups: "{{ web_group }}"
-    append: yes
+    append: true
 
 - name: 4. Ensure operational directories (backups & scripts) exist
   ansible.builtin.file:
@@ -52,7 +52,7 @@
     state: directory
     owner: "{{ web_group }}"
     group: "{{ web_group }}"
-    recurse: yes
+    recurse: true
   loop:
     - "{{ laravel_root }}/storage"
     - "{{ laravel_root }}/bootstrap/cache"
@@ -73,8 +73,8 @@
       - "{}"
       - +
       - -print
-  register: dir_perm_fix
-  changed_when: dir_perm_fix.stdout != ""
+  register: common_dir_perm_fix
+  changed_when: common_dir_perm_fix.stdout != ""
   loop:
     - "{{ laravel_root }}/storage"
     - "{{ laravel_root }}/bootstrap/cache"
@@ -95,8 +95,8 @@
       - "{}"
       - +
       - -print
-  register: file_perm_fix
-  changed_when: file_perm_fix.stdout != ""
+  register: common_file_perm_fix
+  changed_when: common_file_perm_fix.stdout != ""
   loop:
     - "{{ laravel_root }}/storage"
     - "{{ laravel_root }}/bootstrap/cache"
@@ -107,8 +107,8 @@
       - "{{ laravel_root }}/storage"
       - "{{ laravel_root }}/bootstrap/cache"
     file_type: directory
-    recurse: yes
-  register: writable_subdirs
+    recurse: true
+  register: common_writable_subdirs
 
 - name: 6e. Enforce POSIX Default ACL (group:www-data:rwx) to override PHP umask
   ansible.posix.acl:
@@ -118,7 +118,7 @@
     permissions: rwx
     default: true
     state: present
-  loop: "{{ [laravel_root ~ '/storage', laravel_root ~ '/bootstrap/cache'] + (writable_subdirs.files | map(attribute='path') | list) }}"
+  loop: "{{ [laravel_root ~ '/storage', laravel_root ~ '/bootstrap/cache'] + (common_writable_subdirs.files | map(attribute='path') | list) }}"
 
 - name: 7. Deploy host logrotate configuration via Jinja2 template
   ansible.builtin.template:
