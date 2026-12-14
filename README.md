@@ -99,3 +99,15 @@ Automated quality, security, and container delivery pipeline defined in `.github
 2. **Secret Scanning (`secret-scan`):** Scans full Git commit history using `gitleaks` in parallel with IaC linting.
 3. **Container Build, Smoke Test & CVE Gate (`docker-build-test-scan`):** Builds the patched PHP 8.2-FPM image via Docker Buildx with GitHub Actions layer caching (`type=gha`), verifies PHP/Composer/PHP-FPM config and all 5 required extensions (`pdo_mysql`, `bcmath`, `gd`, `zip`, `exif`) in a single ephemeral container, and scans for fixed `CRITICAL`/`HIGH` vulnerabilities with Trivy (`exit-code: 1`).
 4. **Immutable Registry Publishing (`publish-ghcr`):** On merges to `main` or `v*` tags, publishes signed/tagged images (`sha-<commit>` and `latest`) to `ghcr.io/omidfazelnejad/laravel-lab-php` using scoped `packages: write` permissions.
+
+### Local CI Parity (Pre-Push Quality Gate)
+
+To prevent avoidable CI failures and shorten the feedback loop, the repository provides a `Makefile` that mirrors the GitHub Actions linting and secret-scanning gates locally:
+
+~~~bash
+# Run all 5 local CI gates (ShellCheck, Hadolint, Compose, Ansible Lint, Gitleaks)
+make ci-local
+
+# Install automatic .git/hooks/pre-push gate (blocks broken pushes locally)
+make install-hooks
+~~~
