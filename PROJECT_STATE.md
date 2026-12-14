@@ -2,10 +2,10 @@
 
 ## Current Phase
 
-Phase 7 — CI/CD Engineering with GitHub Actions — Completed
+Phase 7.1 — Local CI Parity & Pre-Push Quality Gate — Completed
 
 Current Step:
-Phase 7 completed and verified on `main` (PR #3 merged, all 4 CI/CD jobs green, image published to GHCR). Ready to transition to Phase 7.1 (Local CI Parity via Makefile & Pre-Push Hooks) or Phase 8 (Linux & Container Security Hardening).
+Phase 7.1 completed on `ci/local-ci-parity` (`Makefile` task runner + `.git/hooks/pre-push` verified with both positive pass and negative push-blocking test against `v1.0.0`). Ready to merge PR #5 and transition to Phase 8 (Linux & Container Security Hardening).
 
 ## Completed Work
 
@@ -48,6 +48,11 @@ Phase 7 completed and verified on `main` (PR #3 merged, all 4 CI/CD jobs green, 
 - **Buildx Caching & Single-Container Smoke Test:** Configured `docker/build-push-action` with GitHub Actions layer cache (`type=gha`) and a single-container `sh -euc` runtime smoke test verifying PHP 8.2, Composer 2, `php-fpm -t`, and all 5 extensions (`pdo_mysql`, `bcmath`, `gd`, `zip`, `exif`).
 - **Scoped GHCR Publishing:** Implemented least-privilege (`packages: write` at job level) container publishing to `ghcr.io/omidfazelnejad/laravel-lab-php` triggered exclusively on `main` merges and `v*` tags (PR #3 merged and verified green on `main`).
 
+### Phase 7.1 — Local CI Parity & Pre-Push Quality Gate
+- **Unified Task Runner (`Makefile`):** Added modular targets (`lint-shell`, `lint-docker`, `lint-compose`, `lint-ansible`, `scan-secrets`, `ci-local`, `install-hooks`) mirroring GitHub Actions Layer 1 gates locally (using containerized Hadolint and Gitleaks for exact version parity).
+- **Automated Pre-Push Enforcement:** Implemented `make install-hooks` to deploy `.git/hooks/pre-push` invoking `make ci-local` before remote pushes.
+- **Positive & Negative Verification:** Verified `make ci-local` passes on healthy `HEAD` (0 failures, 0 leaked secrets) and confirmed `pre-push` blocks broken pushes (`git push --dry-run`) when temporarily checking out pre-fix files from tag `v1.0.0`.
+
 ## Current Architecture
 - **Ingress:** Nginx (`laravel-lab-nginx`) on Host Port `8080`
 - **Application:** PHP-FPM 8.2 (`laravel-lab-php:8.2`) with OS security patches, SGID + POSIX Default ACL shared storage
@@ -57,7 +62,7 @@ Phase 7 completed and verified on `main` (PR #3 merged, all 4 CI/CD jobs green, 
 
 ## Known Issues / Pending Hardening
 - Session/cache drivers remain `file` for local lab parity (production architecture would offload state to Redis/S3 and ship logs to `stderr`).
-- Local pre-push automation (`Makefile` + Git `pre-push` hook) and deep Linux/container security hardening (non-root container runtime, resource limits, SHA-pinned GitHub Actions) are scheduled for Phase 7.1 and Phase 8.
+- Deep Linux/container security hardening (non-root container runtime, resource limits, SHA-pinned GitHub Actions) is scheduled for Phase 8.
 
 ## Next Step
-Phase 7.1 — Local CI Parity (`Makefile` & Git `pre-push` hook) or Phase 8 — Linux & Container Security Hardening.
+Phase 8 — Linux & Container Security Hardening.
