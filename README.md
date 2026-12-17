@@ -1,6 +1,8 @@
 # Laravel DevOps Home Lab (Infrastructure as Code)
 
 [![CI — IaC Quality, Security & Container Pipeline](https://github.com/omidfazelnejad/laravel-devops-home-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/omidfazelnejad/laravel-devops-home-lab/actions/workflows/ci.yml)
+[![CD — Home Lab Deployment & Automated Rollback](https://github.com/omidfazelnejad/laravel-devops-home-lab/actions/workflows/cd.yml/badge.svg)](https://github.com/omidfazelnejad/laravel-devops-home-lab/actions/workflows/cd.yml)
+
 
 
 Production-like DevOps and Linux System Administration home lab built to containerize, automate, harden, and operate a real-world Laravel workload migrated from legacy cPanel hosting (`cpmove`).
@@ -111,3 +113,12 @@ make ci-local
 # Install automatic .git/hooks/pre-push gate (blocks broken pushes locally)
 make install-hooks
 ~~~
+
+### Continuous Deployment & Automated Rollback (`cd.yml` & `scripts/deploy.sh`)
+
+After a successful `CI` run on `main`, GitHub Actions automatically triggers `.github/workflows/cd.yml` via `workflow_run` on a dedicated `systemd`-managed Self-Hosted Runner (`homelab-ubuntu`):
+
+- **Public-Repo Security Boundary:** `cd.yml` never runs on `pull_request` events; execution on `self-hosted` is restricted strictly to merged `main` builds (`workflow_run`) or manual `workflow_dispatch` with strict tag validation.
+- **Immutable Tag Deployment:** Pulls the exact commit-tagged image (`ghcr.io/omidfazelnejad/laravel-lab-php:sha-<commit>`) before recreating only the `php` service (`docker compose up -d --no-deps --pull never php`), leaving MariaDB and Nginx uninterrupted.
+- **Post-Deploy Verification & Auto-Rollback:** Runs the 12-point `scripts/healthcheck.sh`. If any check fails, `scripts/deploy.sh` automatically restores the previous running image, re-verifies health, and exits non-zero (`exit 1`) so the failed deployment is surfaced in GitHub Actions.
+- **Daily OS Patch Cache Busting:** `docker/php/Dockerfile` and `.github/workflows/ci.yml` pass a daily UTC `OS_PATCH_DATE` build argument so `apt-get upgrade -y` refreshes OS security patches daily without losing intra-day Buildx cache speed.
