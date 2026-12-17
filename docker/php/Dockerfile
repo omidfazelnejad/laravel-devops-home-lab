@@ -1,6 +1,7 @@
 FROM php:8.2-fpm-bookworm
 
 # نصب پیش‌نیازهای سیستمی و کتابخانه‌های کامپایل
+ARG OS_PATCH_DATE=static
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && apt-get install -y --no-install-recommends \
     unzip \
     libzip-dev \
