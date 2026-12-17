@@ -25,7 +25,7 @@ services:
         max-file: "3"
 
   php:
-    image: laravel-lab-php:8.2
+    image: ${PHP_IMAGE:-laravel-lab-php:8.2}
     container_name: laravel-lab-php
     restart: unless-stopped
     volumes:
