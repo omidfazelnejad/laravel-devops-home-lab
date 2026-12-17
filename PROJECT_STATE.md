@@ -2,10 +2,10 @@
 
 ## Current Phase
 
-Phase 7.1 — Local CI Parity & Pre-Push Quality Gate — Completed
+Phase 7.2 — Continuous Deployment & Automated Rollback — Completed
 
 Current Step:
-Phase 7.1 completed on `ci/local-ci-parity` (`Makefile` task runner + `.git/hooks/pre-push` verified with both positive pass and negative push-blocking test against `v1.0.0`). Ready to merge PR #5 and transition to Phase 8 (Linux & Container Security Hardening).
+Phase 7.2 completed and verified end-to-end on `main` (PR #6 merged, CI #15 published `sha-c8fad84`, CD #1 auto-deployed on self-hosted runner `omidpc` with 12/12 healthcheck pass). Ready to transition to Phase 8 (Linux & Container Security Hardening).
 
 ## Completed Work
 
@@ -53,12 +53,19 @@ Phase 7.1 completed on `ci/local-ci-parity` (`Makefile` task runner + `.git/hook
 - **Automated Pre-Push Enforcement:** Implemented `make install-hooks` to deploy `.git/hooks/pre-push` invoking `make ci-local` before remote pushes.
 - **Positive & Negative Verification:** Verified `make ci-local` passes on healthy `HEAD` (0 failures, 0 leaked secrets) and confirmed `pre-push` blocks broken pushes (`git push --dry-run`) when temporarily checking out pre-fix files from tag `v1.0.0`.
 
+### Phase 7.2 — Continuous Deployment & Automated Rollback
+- **Parameterized Runtime Image:** Updated `docker-compose.yml` (`${PHP_IMAGE:-laravel-lab-php:8.2}`) to support immutable GHCR tags in CD while preserving local development defaults.
+- **Controlled Deployment & Auto-Rollback (`scripts/deploy.sh`):** Implemented fail-fast image pulling, isolated `php` service recreation (`--no-deps`), 12-point `healthcheck.sh` verification, and automated rollback to the previous image anchor on failure (verified via broken-image failure drill using `alpine:3.20` with accurate `exit 1`).
+- **Self-Hosted Runner (`systemd`) & CD Workflow (`.github/workflows/cd.yml`):** Installed GitHub Actions Runner (`omidpc`, label `homelab-ubuntu`) outside the repo (`~/actions-runner`) as a `systemd` service; configured `workflow_run`-chained CD with `cancel-in-progress: false` and strict public-repo guards.
+- **Daily OS Patch Cache Busting:** Added `ARG OS_PATCH_DATE` to `docker/php/Dockerfile` and daily UTC `build-args` in `ci.yml` after Trivy detected 42 stale-cache OS CVEs (`linux-libc-dev`, `shadow-utils`), restoring `0` fixed `CRITICAL`/`HIGH` findings.
+- **End-to-End Verification:** Verified automatic `PR #6 Merge -> CI #15 (sha-c8fad84) -> CD #1 (1m 17s)` deployment on the live host.
+
 ## Current Architecture
 - **Ingress:** Nginx (`laravel-lab-nginx`) on Host Port `8080`
-- **Application:** PHP-FPM 8.2 (`laravel-lab-php:8.2`) with OS security patches, SGID + POSIX Default ACL shared storage
+- **Application:** PHP-FPM 8.2 (`ghcr.io/omidfazelnejad/laravel-lab-php:sha-<commit>`) with daily OS security patches, SGID + POSIX Default ACL shared storage
 - **Database:** MariaDB 10.11.11 (`laravel-lab-mysql`) on isolated internal Compose bridge network
 - **Configuration Management & Automation:** Ansible (`common`, `docker`, `laravel_deploy` + Vault), `backup-db.sh`, `restore-db.sh`, `healthcheck.sh` (12 checks), and host `logrotate`
-- **CI/CD & Artifact Registry:** GitHub Actions 4-job pipeline (`iac-lint`, `secret-scan`, `docker-build-test-scan`, `publish-ghcr`) publishing immutable images to `ghcr.io/omidfazelnejad/laravel-lab-php`
+- **CI/CD & Artifact Registry:** GitHub Actions 4-job CI pipeline (`ci.yml`) publishing immutable images to `ghcr.io/omidfazelnejad/laravel-lab-php`, chained to `cd.yml` on a `systemd` Self-Hosted Runner (`omidpc`) with `scripts/deploy.sh` auto-rollback
 
 ## Known Issues / Pending Hardening
 - Session/cache drivers remain `file` for local lab parity (production architecture would offload state to Redis/S3 and ship logs to `stderr`).
