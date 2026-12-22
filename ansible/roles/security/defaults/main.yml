@@ -1,0 +1,27 @@
+---
+# Environment-aware security toggles
+# Safe defaults for WSL2 lab; enable UFW/sysctl in host_vars or group_vars on public VPS hosts
+security_enable_ssh_hardening: true
+security_ssh_port: 22
+security_enable_ufw: false
+security_enable_sysctl: false
+
+# Sensitive host files strictly restricted to 0600 (app/sit3/.env intentionally stays 0640 for www-data)
+security_secret_files:
+  - "{{ project_root }}/.env"
+  - "{{ project_root }}/ansible/.vault_pass"
+  - "{{ project_root }}/ansible/group_vars/all.yml"
+  - "{{ project_root }}/ansible/group_vars/vault.yml"
+
+# Baseline kernel network hardening (Docker-safe: does NOT alter net.ipv4.ip_forward)
+security_sysctl_params:
+  - name: net.ipv4.conf.all.accept_redirects
+    value: "0"
+  - name: net.ipv4.conf.default.accept_redirects
+    value: "0"
+  - name: net.ipv4.conf.all.send_redirects
+    value: "0"
+  - name: net.ipv4.conf.all.accept_source_route
+    value: "0"
+  - name: net.ipv4.tcp_syncookies
+    value: "1"

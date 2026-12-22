@@ -8,5 +8,6 @@
 
   roles:
     - common
+    - security
     - docker
     - laravel_deploy

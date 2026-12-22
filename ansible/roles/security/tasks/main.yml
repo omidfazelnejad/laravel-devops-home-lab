@@ -1,0 +1,107 @@
+---
+- name: 1. Ensure unattended-upgrades package is installed
+  ansible.builtin.apt:
+    name: unattended-upgrades
+    state: present
+    update_cache: false
+
+- name: 2. Configure automatic security updates
+  ansible.builtin.template:
+    src: 20auto-upgrades.j2
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: 3. Check existing sensitive host secret files
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ security_secret_files }}"
+  register: security_secret_file_stats
+
+- name: 4. Enforce strict 0600 permissions on existing host secret files
+  ansible.builtin.file:
+    path: "{{ item.item }}"
+    mode: "0600"
+  loop: "{{ security_secret_file_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stat.exists
+
+- name: 5. Check whether OpenSSH server config exists
+  ansible.builtin.stat:
+    path: /etc/ssh/sshd_config
+  register: security_sshd_config
+
+- name: 6. Ensure SSH drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when:
+    - security_enable_ssh_hardening | bool
+    - security_sshd_config.stat.exists
+
+- name: 7. Deploy hardened SSH configuration drop-in
+  ansible.builtin.template:
+    src: 99-hardening.conf.j2
+    dest: /etc/ssh/sshd_config.d/99-hardening.conf
+    owner: root
+    group: root
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload SSH
+  when:
+    - security_enable_ssh_hardening | bool
+    - security_sshd_config.stat.exists
+
+- name: 8. Ensure UFW firewall is installed on production hosts
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: false
+  when: security_enable_ufw | bool
+
+- name: 9. Inspect current UFW status
+  ansible.builtin.command:
+    cmd: ufw status verbose
+  register: security_ufw_status
+  changed_when: false
+  when: security_enable_ufw | bool
+
+- name: 10. Configure UFW default deny incoming policy
+  ansible.builtin.command:
+    cmd: ufw default deny incoming
+  register: security_ufw_deny
+  changed_when: "'Default incoming policy changed' in security_ufw_deny.stdout"
+  when:
+    - security_enable_ufw | bool
+    - "'deny (incoming)' not in security_ufw_status.stdout"
+
+- name: 11. Allow SSH port in UFW before enabling
+  ansible.builtin.command:
+    cmd: "ufw allow {{ security_ssh_port }}/tcp comment SSH"
+  register: security_ufw_ssh
+  changed_when: "'Rule added' in security_ufw_ssh.stdout"
+  when: security_enable_ufw | bool
+
+- name: 12. Enable UFW firewall
+  ansible.builtin.command:
+    cmd: ufw --force enable
+  register: security_ufw_enable
+  changed_when: "'Firewall is active' in security_ufw_enable.stdout"
+  when:
+    - security_enable_ufw | bool
+    - "'Status: active' not in security_ufw_status.stdout"
+
+- name: 13. Apply baseline kernel network sysctl hardening
+  ansible.posix.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/99-security.conf
+    state: present
+    reload: true
+  loop: "{{ security_sysctl_params }}"
+  when: security_enable_sysctl | bool
