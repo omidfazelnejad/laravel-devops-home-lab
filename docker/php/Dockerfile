@@ -21,3 +21,9 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y && apt-g
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
 WORKDIR /var/www/html
+
+# اعمال تنظیمات امنیتی PHP Runtime
+COPY docker/php/security.ini /usr/local/etc/php/conf.d/99-security.ini
+
+# اجرای پیش‌فرض ایمیج با کاربر غیرروت (Secure by Default)
+USER 33:33

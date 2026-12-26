@@ -1,4 +1,4 @@
-.PHONY: help lint-shell lint-docker lint-compose lint-ansible scan-secrets ci-local install-hooks
+.PHONY: help lint-shell lint-docker lint-compose lint-ansible scan-secrets scan-iac ci-local install-hooks
 
 SHELL := /usr/bin/env bash
 
@@ -9,15 +9,16 @@ help:
 	@echo "  make lint-compose   - Validate docker-compose.yml syntax"
 	@echo "  make lint-ansible   - Run ansible-playbook --syntax-check and ansible-lint"
 	@echo "  make scan-secrets   - Run Gitleaks secret scan on full Git history (via Docker)"
-	@echo "  make ci-local       - Run ALL local CI gates (exact parity with GitHub Actions)"
+	@echo "  make scan-iac       - Run Trivy IaC misconfiguration scan (Dockerfile & Compose)"
+	@echo "  make ci-local       - Run ALL 6 local CI gates (exact parity with GitHub Actions)"
 	@echo "  make install-hooks  - Install local .git/hooks/pre-push quality gate"
 
 lint-shell:
-	@echo "=== [1/5] ShellCheck (scripts/*.sh) ==="
+	@echo "=== [1/6] ShellCheck (scripts/*.sh) ==="
 	shellcheck scripts/*.sh
 
 lint-docker:
-	@echo "=== [2/5] Hadolint (docker/php/Dockerfile) ==="
+	@echo "=== [2/6] Hadolint (docker/php/Dockerfile) ==="
 	@if [ -f .hadolint.yaml ]; then \
 		docker run --rm -i -v "$(CURDIR)/.hadolint.yaml:/.hadolint.yaml:ro" ghcr.io/hadolint/hadolint hadolint --config /.hadolint.yaml - < docker/php/Dockerfile; \
 	else \
@@ -25,20 +26,24 @@ lint-docker:
 	fi
 
 lint-compose:
-	@echo "=== [3/5] Docker Compose Config Validation ==="
+	@echo "=== [3/6] Docker Compose Config Validation ==="
 	docker compose config --quiet
 
 lint-ansible:
-	@echo "=== [4/5] Ansible Syntax Check & ansible-lint ==="
+	@echo "=== [4/6] Ansible Syntax Check & ansible-lint ==="
 	cd ansible && ansible-playbook --syntax-check playbooks/site.yml && ansible-lint playbooks/site.yml
 
 scan-secrets:
-	@echo "=== [5/5] Gitleaks Secret Scan ==="
+	@echo "=== [5/6] Gitleaks Secret Scan ==="
 	docker run --rm -v "$(CURDIR):/repo:ro" ghcr.io/gitleaks/gitleaks:latest detect --source="/repo" --verbose --redact
 
-ci-local: lint-shell lint-docker lint-compose lint-ansible scan-secrets
+scan-iac:
+	@echo "=== [6/6] Trivy IaC Misconfiguration Scan ==="
+	docker run --rm -v "$(CURDIR):/repo:ro" -v trivy-cache:/root/.cache/ aquasec/trivy:latest config --severity CRITICAL,HIGH --exit-code 1 --skip-dirs app --skip-dirs backups --skip-dirs database-dump /repo
+
+ci-local: lint-shell lint-docker lint-compose lint-ansible scan-secrets scan-iac
 	@echo ""
-	@echo "PASS: All 5 local CI parity gates succeeded. Safe to push."
+	@echo "PASS: All 6 local CI parity gates succeeded. Safe to push."
 
 install-hooks:
 	@echo "=== Installing .git/hooks/pre-push ==="
